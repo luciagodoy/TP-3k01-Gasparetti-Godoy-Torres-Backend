@@ -46,8 +46,6 @@ export interface GuestReservationUpdate {
   expectedTotal?: number;
 }
 
-const sameAmount =(a: number, b: number): boolean => Math.round(a * 100) === Math.round(b * 100);
-
 export interface ReservationUpdate {
   startDate?: string;
   endDate?: string;
@@ -59,6 +57,17 @@ export interface ReservationUpdate {
 const NOT_FOUND = 'Reserva no encontrada';
 
 const invalidTransition = (detail: string) => new BadRequestError('Transición inválida', detail);
+
+const sameAmount = (a: number, b: number): boolean => Math.round(a * 100) === Math.round(b * 100);
+
+// Con tarifa dinámica el total puede cambiar entre la búsqueda y la confirmación: si el
+// huésped vio otro monto, no se reserva.
+function assertQuoteMatches(expectedTotal: number | undefined, total: number): void {
+  if (expectedTotal != null && !sameAmount(expectedTotal, total)) {
+    throw new ConflictError('El precio cambió', `El total para esas fechas ahora es $${total.toFixed(2)}. Revisalo y confirmá de nuevo.`);
+  }
+}
+
 class ReservationService extends BaseService<Reservation> {
   protected readonly notFoundMessage = NOT_FOUND;
   protected readonly deleteBlockedMessage = 'Es posible que existan consumos asociados a esta reserva.';
@@ -134,7 +143,8 @@ class ReservationService extends BaseService<Reservation> {
       const endDate = input.endDate ?? reservation.endDate;
       const roomId = input.roomId ?? reservation.roomId;
       const isClosed = reservation.status === ReservationStatus.CHECKED_OUT || reservation.status === ReservationStatus.CANCELLED;
-      const staysChange = startDate !== reservation.startDate || endDate !== reservation.endDate || roomId !== reservation.roomId;
+      const datesChange = startDate !== reservation.startDate || endDate !== reservation.endDate;
+      const staysChange = datesChange || roomId !== reservation.roomId;
       // Una estadía cerrada ya tiene comprobante, y una cancelada no ocupa la habitación:
       // moverlas cambiaría lo cobrado o volvería a bloquear la habitación.
       if (isClosed && staysChange) {
@@ -163,7 +173,7 @@ class ReservationService extends BaseService<Reservation> {
         await this.assertRoomIsFree(roomId, startDate, endDate, reservation.id, transaction);
       }
       // Los servicios se cobran por noche: si cambia la estadía, cambian sus totales.
-      if (startDate !== reservation.startDate || endDate !== reservation.endDate) {
+      if (datesChange) {
         await reservationAmenityService.repriceForStay(reservation.id, assertValidRange(startDate, endDate), transaction);
       }
 
@@ -204,9 +214,9 @@ class ReservationService extends BaseService<Reservation> {
       // Una estadía puede empezar el día en que termina la anterior; si ese huésped todavía no
       // hizo el check-out, dejar entrar a este dejaría la habitación marcada como
       // disponible cuando se produzca el check-out tardío.
-      const current = await this.reservations.findCheckedInForRoom(reservation.roomId, reservation.id, transaction);
-      if (current) {
-        throw new BadRequestError('Habitación ocupada', `La reserva #${current.id} todavía no hizo el check-out de esta habitación.`);
+      const occupant = await this.reservations.findCheckedInForRoom(reservation.roomId, reservation.id, transaction);
+      if (occupant) {
+        throw new BadRequestError('Habitación ocupada', `La reserva #${occupant.id} todavía no hizo el check-out de esta habitación.`);
       }
       await this.setRoomStatus(reservation.roomId, RoomStatus.OCCUPIED, transaction);
       return this.reservations.update(reservation, {status: ReservationStatus.CHECKED_IN}, {transaction});
@@ -276,12 +286,7 @@ class ReservationService extends BaseService<Reservation> {
       // *distintas* de la misma categoría en el mismo instante pueden recibir ambos el escalón
       // inferior (cada cotización no ve la otra reserva).
       const quote = await pricingService.quoteCategory(room.categoryId, input.startDate, input.endDate, transaction);
-      if (input.expectedTotal != null && !sameAmount(input.expectedTotal, quote.total)) {
-        throw new ConflictError(
-          'El precio cambió',
-          `El total para esas fechas ahora es $${quote.total.toFixed(2)}. Revisalo y confirmá de nuevo.`
-        );
-      }
+      assertQuoteMatches(input.expectedTotal, quote.total);
 
       return this.reservations.create(
         {
@@ -321,12 +326,7 @@ class ReservationService extends BaseService<Reservation> {
 
       const room = await this.assertRoomIsFree(reservation.roomId, input.startDate, input.endDate, reservation.id, transaction);
       const quote = await pricingService.quoteCategory(room.categoryId, input.startDate, input.endDate, transaction, reservation.id);
-      if (input.expectedTotal != null && !sameAmount(input.expectedTotal, quote.total)) {
-        throw new ConflictError(
-          'El precio cambió',
-          `El total para esas fechas ahora es $${quote.total.toFixed(2)}. Revisalo y confirmá de nuevo.`
-        );
-      }
+      assertQuoteMatches(input.expectedTotal, quote.total);
 
       // Los servicios se cobran por noche: si cambia la estadía, cambian sus totales.
       await reservationAmenityService.repriceForStay(reservation.id, nights, transaction);
