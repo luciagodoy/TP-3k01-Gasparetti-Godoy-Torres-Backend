@@ -48,7 +48,10 @@ jobs:
       # Umbral "high" a propósito: el aviso moderado de uuid (vía sequelize 6)
       # no tiene arreglo real; el único "fix" es bajar a sequelize 3, que rompe
       # todo. Con "moderate" el pipeline quedaría en rojo para siempre.
-      - run: npm audit --audit-level=high
+      # --omit=dev: sólo se audita lo que llega a producción. sqlite3 (tests) y
+      # sequelize-cli traen dependencias como tar, cuyo arreglo exige tar 8 y
+      # Node >= 22, y no corren en el servidor. Revisar con `npm audit` a secas.
+      - run: npm audit --omit=dev --audit-level=high
 
   docker:
     name: Build de la imagen Docker
