@@ -60,6 +60,11 @@ desplegar las tarifas dinámicas hay que correr una vez
 [`docs/database/reglas-tarifa.sql`](docs/database/reglas-tarifa.sql) contra la base; sin esa
 tabla fallan la cotización y las reservas de los huéspedes.
 
+Una base creada antes de que los borrados fueran `RESTRICT` conserva sus claves foráneas en
+`CASCADE`: hay que correr una vez
+[`docs/database/borrados-restrict.sql`](docs/database/borrados-restrict.sql). Hasta entonces,
+borrar una provincia, una categoría o un servicio borra también lo que depende de ellos.
+
 ### Datos de ejemplo
 
 Con las tablas ya creadas (después de levantar el servidor al menos una vez):
@@ -197,7 +202,10 @@ Un check-in sobre una reserva vencida responde `400` con `code: "RESERVATION_EXP
 
 **Qué no se puede borrar.** Una reserva en curso (con check-in hecho): primero hay que hacer el
 check-out. Un huésped, o la cuenta de usuario de un huésped, que tenga reservas pendientes o en
-curso: la respuesta lista cuáles hay que cancelar o cerrar. Al borrar una reserva pendiente o
+curso: la respuesta lista cuáles hay que cancelar o cerrar. Tampoco un registro del que dependen
+otros: una provincia con ciudades, una ciudad con huéspedes, una categoría con habitaciones o
+reglas de tarifa, un servicio con cupos o precios, ni un cupo con consumos. Responde `409` y el
+mensaje dice qué lo impide. Al borrar una reserva pendiente o
 cancelada, las unidades de los servicios que tenía vuelven al cupo; las de una estadía ya cerrada
 no, porque se consumieron. Cancelar una reserva (el staff o el huésped) también devuelve al cupo
 sus servicios en el momento. Una reserva cerrada o cancelada no admite cambios de fechas ni de

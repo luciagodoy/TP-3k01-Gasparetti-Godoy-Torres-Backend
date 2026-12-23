@@ -9,7 +9,7 @@ export interface ProvinceInput {
 
 class ProvinceService extends BaseService<Province> {
   protected readonly notFoundMessage = 'Provincia no encontrada';
-  protected readonly deleteBlockedMessage = 'Es posible que existan ciudades asociadas a esta provincia.';
+  protected readonly deleteBlockedMessage = 'La provincia tiene ciudades cargadas. Eliminalas antes.';
 
   list(): Promise<Province[]> {
     return this.repository.findAll();

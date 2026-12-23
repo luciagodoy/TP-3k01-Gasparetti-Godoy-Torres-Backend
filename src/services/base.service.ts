@@ -1,6 +1,6 @@
 import {Attributes, FindOptions, ForeignKeyConstraintError, Model} from 'sequelize';
 import {Repository, WriteOptions} from '../repositories/base.repository';
-import {BadRequestError, NotFoundError} from '../shared/errors';
+import {ConflictError, NotFoundError} from '../shared/errors';
 export abstract class BaseService<M extends Model> {
   protected abstract readonly notFoundMessage: string;
   protected abstract readonly deleteBlockedMessage: string;
@@ -18,7 +18,7 @@ export abstract class BaseService<M extends Model> {
       await this.repository.delete(entity, options);
     } catch (error) {
       if (error instanceof ForeignKeyConstraintError) {
-        throw new BadRequestError('No se puede eliminar el registro', this.deleteBlockedMessage);
+        throw new ConflictError('No se puede eliminar el registro', this.deleteBlockedMessage);
       }
       throw error;
     }

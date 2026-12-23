@@ -11,7 +11,7 @@ export interface CityInput {
 
 class CityService extends BaseService<City> {
   protected readonly notFoundMessage = 'Ciudad no encontrada';
-  protected readonly deleteBlockedMessage = 'Es posible que existan huéspedes asociados a esta ciudad.';
+  protected readonly deleteBlockedMessage = 'Hay huéspedes registrados en esta ciudad. Cambiales la ciudad antes de eliminarla.';
 
   constructor(private readonly cities = cityRepository) {
     super(cities);
