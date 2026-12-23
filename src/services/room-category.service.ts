@@ -15,7 +15,7 @@ const EDITABLE_FIELDS = ['name', 'description', 'capacity', 'imageUrls', 'priceP
 
 class RoomCategoryService extends BaseService<RoomCategory> {
   protected readonly notFoundMessage = 'Categoría no encontrada';
-  protected readonly deleteBlockedMessage = 'Es posible que existan habitaciones o reglas de tarifa asociadas a esta categoría.';
+  protected readonly deleteBlockedMessage = 'La categoría tiene habitaciones o reglas de tarifa. Eliminalas o pasalas a otra categoría antes.';
 
   list(): Promise<RoomCategory[]> {
     return this.repository.findAll();

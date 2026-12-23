@@ -10,7 +10,7 @@ export interface AmenityInput {
 
 class AmenityService extends BaseService<Amenity> {
   protected readonly notFoundMessage = 'Servicio no encontrado';
-  protected readonly deleteBlockedMessage = 'Es posible que existan cupos o precios asociados a este servicio.';
+  protected readonly deleteBlockedMessage = 'El servicio tiene cupos o precios cargados. Eliminalos antes.';
 
   list(): Promise<Amenity[]> {
     return this.repository.findAll();

@@ -294,7 +294,7 @@ describe('Dynamic pricing', () => {
 
       const res = await request(app).delete(`/api/room-categories/${category.id}`).set(auth);
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(409);
       expect(res.body.error).toBe('No se puede eliminar el registro');
       expect((await PricingRule.findByPk(created.body.id))?.categoryId).toBe(category.id);
     });

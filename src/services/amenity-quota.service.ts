@@ -10,7 +10,7 @@ export interface AmenityQuotaInput {
 
 class AmenityQuotaService extends BaseService<AmenityQuota> {
   protected readonly notFoundMessage = 'Cupo no encontrado';
-  protected readonly deleteBlockedMessage = 'Es posible que existan consumos de reserva asociados a este cupo.';
+  protected readonly deleteBlockedMessage = 'Hay consumos de reservas que usan este cupo.';
 
   constructor(private readonly quotas = amenityQuotaRepository) {
     super(quotas);
