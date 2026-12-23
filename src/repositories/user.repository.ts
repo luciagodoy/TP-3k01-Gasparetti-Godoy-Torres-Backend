@@ -25,6 +25,16 @@ class UserRepository extends BaseRepository<User> {
   findAnyAdmin(): Promise<User | null> {
     return this.findOne({where: {role: Role.ADMIN}});
   }
+
+  findAdminsForUpdate(transaction: Transaction): Promise<User[]> {
+    return this.findAll({
+      where: {role: Role.ADMIN},
+      attributes: ['id'],
+      order: [['id', 'ASC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+  }
 }
 
 export const userRepository = new UserRepository();

@@ -6,6 +6,7 @@ import {BadRequestError, NotFoundError} from '../shared/errors';
 import {pickDefined} from '../shared/http';
 import {BaseService} from './base.service';
 import {guestService} from './guest.service';
+import {assertNotLastAdmin} from './last-admin';
 
 export interface UserInput {
   username: string;
@@ -37,9 +38,12 @@ class UserService extends BaseService<User> {
   }
 
   async update(id: number, input: Partial<UserInput>): Promise<User> {
-    const user = await this.getById(id);
-    // La contraseña se hashea en el hook beforeSave de la entidad.
-    return this.repository.update(user, pickDefined(input, EDITABLE_FIELDS));
+    return runInTransaction(async (transaction) => {
+      const user = await this.getById(id, {transaction});
+      if (input.role !== undefined && input.role !== Role.ADMIN) await assertNotLastAdmin(user, transaction);
+      // La contraseña se hashea en el hook beforeSave de la entidad.
+      return this.repository.update(user, pickDefined(input, EDITABLE_FIELDS), {transaction});
+    });
   }
 
   // Borrar la cuenta borra su perfil de huésped: se aplica la misma regla que al borrar el huésped.
@@ -47,6 +51,7 @@ class UserService extends BaseService<User> {
     await runInTransaction(async (transaction) => {
       const user = await this.repository.findById(id, {transaction});
       if (!user) throw new NotFoundError(this.notFoundMessage);
+      await assertNotLastAdmin(user, transaction);
       const guest = await guestRepository.findByUserId(user.id, transaction);
       if (guest) await guestService.assertNoActiveReservations(guest.id, transaction);
       await this.repository.delete(user, {transaction});

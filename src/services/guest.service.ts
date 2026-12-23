@@ -9,6 +9,7 @@ import {normalizeEmail, trimmed, validateRegistration} from '../shared/account-r
 import {BadRequestError, ConflictError, FieldErrors, InvalidFieldsError, NotFoundError} from '../shared/errors';
 import {pickDefined} from '../shared/http';
 import {BaseService} from './base.service';
+import {assertNotLastAdmin} from './last-admin';
 
 export interface GuestRegistration {
   username: string;
@@ -118,6 +119,7 @@ class GuestService extends BaseService<Guest> {
       await this.assertNoActiveReservations(guest.id, transaction);
       const user = await this.users.findById(guest.userId, {transaction});
       if (!user) throw new BadRequestError('No se puede eliminar el huésped', 'La cuenta asociada no existe.');
+      await assertNotLastAdmin(user, transaction);
       await this.users.delete(user, {transaction});
     });
   }
