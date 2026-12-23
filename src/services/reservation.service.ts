@@ -5,6 +5,7 @@ import {roomRepository} from '../repositories/room.repository';
 import {runInTransaction} from '../repositories/transaction';
 import {BadRequestError, ConflictError, NotFoundError} from '../shared/errors';
 import {assertValidRange, displayDate, hotelNow, today} from '../shared/dates';
+import {amount, validateChanges, validateNew} from '../shared/validation';
 import {BaseService} from './base.service';
 import {guestService} from './guest.service';
 import {pricingService} from './pricing.service';
@@ -58,7 +59,10 @@ export interface ReservationUpdate {
 
 const NOT_FOUND = 'Reserva no encontrada';
 
+const TOTAL_RULES = {totalAmount: amount('el monto total')};
+
 const invalidTransition = (detail: string) => new BadRequestError('Transición inválida', detail);
+
 class ReservationService extends BaseService<Reservation> {
   protected readonly notFoundMessage = NOT_FOUND;
   protected readonly deleteBlockedMessage = 'Es posible que existan consumos asociados a esta reserva.';
@@ -89,11 +93,13 @@ class ReservationService extends BaseService<Reservation> {
     return reservation;
   }
 
-  create(input: StaffReservationInput): Promise<Reservation> {
+  async create(input: StaffReservationInput): Promise<Reservation> {
     if (!input.startDate || !input.endDate || !input.guestId || !input.roomId) {
       throw new BadRequestError('Datos incompletos', 'startDate, endDate, guestId y roomId son obligatorios.');
     }
     assertValidRange(input.startDate, input.endDate);
+    // Sin monto se cotiza con las tarifas vigentes.
+    if (input.totalAmount != null) validateNew(input, TOTAL_RULES);
 
     return runInTransaction(async (transaction) => {
       const room = await this.assertRoomIsFree(input.roomId, input.startDate, input.endDate, undefined, transaction);
@@ -113,7 +119,8 @@ class ReservationService extends BaseService<Reservation> {
     });
   }
 
-  update(id: number, input: ReservationUpdate): Promise<Reservation> {
+  async update(id: number, input: ReservationUpdate): Promise<Reservation> {
+    validateChanges(input, TOTAL_RULES);
     return runInTransaction(async (transaction) => {
       const reservation = await this.reservations.findById(id, {transaction});
       if (!reservation) throw new NotFoundError(NOT_FOUND);

@@ -1,6 +1,6 @@
 import {RoomCategory} from '../entities';
 import {roomCategoryRepository} from '../repositories/room-category.repository';
-import {pickDefined} from '../shared/http';
+import {amount, integer, listOfTexts, optional, rejectDuplicate, Rules, text, validateChanges, validateNew} from '../shared/validation';
 import {BaseService} from './base.service';
 
 export interface RoomCategoryInput {
@@ -11,7 +11,14 @@ export interface RoomCategoryInput {
   pricePerNight?: number;
 }
 
-const EDITABLE_FIELDS = ['name', 'description', 'capacity', 'imageUrls', 'pricePerNight'] as const;
+const RULES: Rules<Required<RoomCategoryInput>> = {
+  name: text('la denominación'),
+  description: optional(text('la descripción', 2000), null),
+  capacity: integer('la capacidad', {min: 1, max: 50}),
+  imageUrls: optional(listOfTexts('las imágenes'), []),
+  pricePerNight: optional(amount('el precio por noche'), 0)
+};
+const TAKEN = 'Ya existe una categoría con esa denominación.';
 
 class RoomCategoryService extends BaseService<RoomCategory> {
   protected readonly notFoundMessage = 'Categoría no encontrada';
@@ -21,19 +28,13 @@ class RoomCategoryService extends BaseService<RoomCategory> {
     return this.repository.findAll();
   }
 
-  create(input: RoomCategoryInput): Promise<RoomCategory> {
-    return this.repository.create({
-      name: input.name,
-      description: input.description ?? null,
-      capacity: input.capacity,
-      imageUrls: input.imageUrls ?? [],
-      pricePerNight: input.pricePerNight ?? 0
-    });
+  async create(input: RoomCategoryInput): Promise<RoomCategory> {
+    return rejectDuplicate(this.repository.create(validateNew(input, RULES)), 'name', TAKEN);
   }
 
   async update(id: number, input: Partial<RoomCategoryInput>): Promise<RoomCategory> {
     const category = await this.getById(id);
-    return this.repository.update(category, pickDefined(input, EDITABLE_FIELDS));
+    return rejectDuplicate(this.repository.update(category, validateChanges(input, RULES)), 'name', TAKEN);
   }
 }
 

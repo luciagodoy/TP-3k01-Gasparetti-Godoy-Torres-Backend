@@ -1,6 +1,7 @@
 import {Employee, EmployeeStatus} from '../entities';
 import {employeeRepository} from '../repositories/employee.repository';
-import {pickDefined} from '../shared/http';
+import {emailError, normalizePhone, phoneError, trimmed} from '../shared/account-rules';
+import {checked, oneOf, optional, rejectDuplicate, Rules, text, validateChanges, validateNew} from '../shared/validation';
 import {BaseService} from './base.service';
 
 export interface EmployeeInput {
@@ -12,7 +13,15 @@ export interface EmployeeInput {
   status?: EmployeeStatus;
 }
 
-const EDITABLE_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'position', 'status'] as const;
+const RULES: Rules<Required<EmployeeInput>> = {
+  firstName: text('el nombre'),
+  lastName: text('el apellido'),
+  email: checked((value) => (trimmed(value) ? emailError(value) : 'Completá el email.'), trimmed),
+  phone: checked(phoneError, normalizePhone),
+  position: text('el puesto'),
+  status: optional(oneOf('el estado', EmployeeStatus), EmployeeStatus.ACTIVE)
+};
+const TAKEN = 'Ya existe un empleado con ese email.';
 
 class EmployeeService extends BaseService<Employee> {
   protected readonly notFoundMessage = 'Empleado no encontrado';
@@ -22,20 +31,13 @@ class EmployeeService extends BaseService<Employee> {
     return this.repository.findAll();
   }
 
-  create(input: EmployeeInput): Promise<Employee> {
-    return this.repository.create({
-      firstName: input.firstName,
-      lastName: input.lastName,
-      email: input.email,
-      phone: input.phone ?? null,
-      position: input.position,
-      status: input.status || EmployeeStatus.ACTIVE
-    });
+  async create(input: EmployeeInput): Promise<Employee> {
+    return rejectDuplicate(this.repository.create(validateNew(input, RULES)), 'email', TAKEN);
   }
 
   async update(id: number, input: Partial<EmployeeInput>): Promise<Employee> {
     const employee = await this.getById(id);
-    return this.repository.update(employee, pickDefined(input, EDITABLE_FIELDS));
+    return rejectDuplicate(this.repository.update(employee, validateChanges(input, RULES, employee)), 'email', TAKEN);
   }
 }
 

@@ -47,9 +47,10 @@ export class InvalidFieldsError extends AppError {
   constructor(
     message: string,
     readonly fields: FieldErrors,
-    status: 400 | 409 = 400
+    status: 400 | 409 = 400,
+    detail = 'Revisá los campos marcados.'
   ) {
-    super(status, message, 'Revisá los campos marcados.');
+    super(status, message, detail);
   }
 }
 

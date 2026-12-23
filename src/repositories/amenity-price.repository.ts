@@ -1,4 +1,4 @@
-import {Op} from 'sequelize';
+import {Op, Transaction} from 'sequelize';
 import {Amenity, AmenityPrice} from '../entities';
 import {BaseRepository} from './base.repository';
 
@@ -28,6 +28,14 @@ class AmenityPriceRepository extends BaseRepository<AmenityPrice> {
         [Op.or]: [{validTo: null}, {validTo: {[Op.gte]: date}}]
       },
       order: [['validFrom', 'DESC']]
+    });
+  }
+
+  findStartingOn(amenityId: number, validFrom: string, excludeId: number | undefined, transaction: Transaction): Promise<AmenityPrice | null> {
+    return this.findOne({
+      where: {amenityId, validFrom, ...(excludeId !== undefined && {id: {[Op.ne]: excludeId}})},
+      attributes: ['id'],
+      transaction
     });
   }
 }

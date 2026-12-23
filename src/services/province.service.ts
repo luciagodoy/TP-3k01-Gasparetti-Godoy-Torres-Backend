@@ -1,11 +1,14 @@
 import {Province} from '../entities';
 import {provinceRepository} from '../repositories/province.repository';
-import {pickDefined} from '../shared/http';
+import {rejectDuplicate, Rules, text, validateChanges, validateNew} from '../shared/validation';
 import {BaseService} from './base.service';
 
 export interface ProvinceInput {
   name: string;
 }
+
+const RULES: Rules<ProvinceInput> = {name: text('el nombre de la provincia')};
+const TAKEN = 'Ya existe una provincia con ese nombre.';
 
 class ProvinceService extends BaseService<Province> {
   protected readonly notFoundMessage = 'Provincia no encontrada';
@@ -15,13 +18,13 @@ class ProvinceService extends BaseService<Province> {
     return this.repository.findAll();
   }
 
-  create(input: ProvinceInput): Promise<Province> {
-    return this.repository.create({name: input.name});
+  async create(input: ProvinceInput): Promise<Province> {
+    return rejectDuplicate(this.repository.create(validateNew(input, RULES)), 'name', TAKEN);
   }
 
   async update(id: number, input: Partial<ProvinceInput>): Promise<Province> {
     const province = await this.getById(id);
-    return this.repository.update(province, pickDefined(input, ['name']));
+    return rejectDuplicate(this.repository.update(province, validateChanges(input, RULES)), 'name', TAKEN);
   }
 }
 

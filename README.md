@@ -129,7 +129,8 @@ Hay tres niveles de acceso:
   check-in/check-out y comprobantes, habitaciones, categorías, huéspedes, servicios, cupos,
   precios, reglas de tarifas dinámicas, consumos de servicios, provincias y ciudades.
 - **Admin**: todo lo que puede hacer un empleado, más la gestión de usuarios y empleados
-  (`/api/users`, `/api/employees`).
+  (`/api/users`, `/api/employees`). Siempre tiene que quedar al menos uno: al único admin no se le
+  puede cambiar el rol ni borrar la cuenta (`409`).
 
 Los endpoints de sólo lectura necesarios para que un huésped explore el sitio sin sesión
 (habitaciones, categorías, servicios, ciudades, provincias, cupos, precios vigentes y la cotización
@@ -137,6 +138,31 @@ de una estadía, `/api/pricing/quote`) son públicos.
 
 Sin token, o con un token inválido, la API responde `401`. Con un token válido cuyo rol no
 alcanza para esa ruta, responde `403`: la sesión sigue siendo válida, sólo no tiene permiso.
+
+## Validación y errores
+
+Toda escritura valida los datos antes de tocar la base, y responde con todos los campos inválidos
+juntos (las reglas están en `src/shared/validation.ts` y en cada servicio):
+
+```json
+{
+  "error": "Datos inválidos",
+  "message": "La capacidad debe ser un número entero entre 1 y 50.",
+  "fields": {"capacity": "La capacidad debe ser un número entero entre 1 y 50."}
+}
+```
+
+| Estado | Cuándo |
+|---|---|
+| `400` | Un dato falta, tiene mal formato o hace referencia a un registro que no existe |
+| `409` | El pedido es válido pero choca con el estado actual: un nombre repetido, una habitación ocupada, un registro del que dependen otros |
+
+`fields` viene cuando el error es de campos puntuales. En un `PUT` sólo se validan los campos
+enviados. Las cuentas que carga el staff (`/api/users`) siguen las mismas reglas de usuario, email y
+contraseña que el registro; las anteriores a esas reglas se pueden editar sin corregir lo que no se toca.
+
+Los precios de un mismo servicio se pueden superponer: vale el que empezó último. Lo que no se acepta
+es que dos empiecen el mismo día.
 
 ## Límite de peticiones
 
@@ -187,6 +213,11 @@ antes del día de inicio se rechaza. El mismo día de inicio antes de las
 está permitido) hasta las 10:00 del día de salida; después responde `409` con
 `code: "LATE_CHECK_OUT"` y se confirma con `{ "late": true }`. No se bloquea del todo porque la
 habitación quedaría trabada como ocupada.
+
+**Estado de una habitación.** `ocupada` lo ponen y lo sacan el check-in y el check-out. Editando la
+habitación, el staff la puede pasar de `disponible` a `mantenimiento` y viceversa, pero con una
+estadía en curso no se puede cambiar el estado, y sin una no se puede marcar como ocupada: responde
+`409`. Si quedó ocupada sin ninguna estadía, sí se puede corregir a mano.
 
 **Reservas vencidas.** Una reserva pendiente que llega a su día de salida sin check-in (el
 check-in se acepta hasta las 00:00 de ese día) se da de baja: queda `cancelada`, sus servicios

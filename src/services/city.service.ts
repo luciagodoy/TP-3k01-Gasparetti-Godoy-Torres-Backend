@@ -1,13 +1,22 @@
 import {City} from '../entities';
 import {cityRepository} from '../repositories/city.repository';
+import {provinceRepository} from '../repositories/province.repository';
 import {NotFoundError} from '../shared/errors';
-import {pickDefined} from '../shared/http';
+import {assertExists, reference, rejectDuplicate, Rules, text, validateChanges, validateNew} from '../shared/validation';
 import {BaseService} from './base.service';
 
 export interface CityInput {
   name: string;
   provinceId: number;
 }
+
+const RULES: Rules<CityInput> = {
+  name: text('el nombre de la ciudad'),
+  provinceId: reference('una provincia')
+};
+const TAKEN = 'Esa provincia ya tiene una ciudad con ese nombre.';
+
+const assertProvinceExists = (id: number) => assertExists(provinceRepository.findById(id), 'provinceId', 'La provincia elegida no existe.');
 
 class CityService extends BaseService<City> {
   protected readonly notFoundMessage = 'Ciudad no encontrada';
@@ -28,13 +37,17 @@ class CityService extends BaseService<City> {
     return city;
   }
 
-  create(input: CityInput): Promise<City> {
-    return this.cities.create({name: input.name, provinceId: input.provinceId});
+  async create(input: CityInput): Promise<City> {
+    const data = validateNew(input, RULES);
+    await assertProvinceExists(data.provinceId);
+    return rejectDuplicate(this.cities.create(data), 'name', TAKEN);
   }
 
   async update(id: number, input: Partial<CityInput>): Promise<City> {
     const city = await this.getById(id);
-    return this.cities.update(city, pickDefined(input, ['name', 'provinceId']));
+    const changes = validateChanges(input, RULES);
+    if (changes.provinceId !== undefined) await assertProvinceExists(changes.provinceId);
+    return rejectDuplicate(this.cities.update(city, changes), 'name', TAKEN);
   }
 }
 
