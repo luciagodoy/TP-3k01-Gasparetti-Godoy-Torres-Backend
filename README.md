@@ -129,7 +129,8 @@ Hay tres niveles de acceso:
   check-in/check-out y comprobantes, habitaciones, categorías, huéspedes, servicios, cupos,
   precios, reglas de tarifas dinámicas, consumos de servicios, provincias y ciudades.
 - **Admin**: todo lo que puede hacer un empleado, más la gestión de usuarios y empleados
-  (`/api/users`, `/api/employees`).
+  (`/api/users`, `/api/employees`). Siempre tiene que quedar al menos uno: al único admin no se le
+  puede cambiar el rol ni borrar la cuenta (`409`).
 
 Los endpoints de sólo lectura necesarios para que un huésped explore el sitio sin sesión
 (habitaciones, categorías, servicios, ciudades, provincias, cupos, precios vigentes y la cotización
@@ -187,6 +188,11 @@ antes del día de inicio se rechaza. El mismo día de inicio antes de las
 está permitido) hasta las 10:00 del día de salida; después responde `409` con
 `code: "LATE_CHECK_OUT"` y se confirma con `{ "late": true }`. No se bloquea del todo porque la
 habitación quedaría trabada como ocupada.
+
+**Estado de una habitación.** `ocupada` lo ponen y lo sacan el check-in y el check-out. Editando la
+habitación, el staff la puede pasar de `disponible` a `mantenimiento` y viceversa, pero con una
+estadía en curso no se puede cambiar el estado, y sin una no se puede marcar como ocupada: responde
+`409`. Si quedó ocupada sin ninguna estadía, sí se puede corregir a mano.
 
 **Reservas vencidas.** Una reserva pendiente que llega a su día de salida sin check-in (el
 check-in se acepta hasta las 00:00 de ese día) se da de baja: queda `cancelada`, sus servicios
