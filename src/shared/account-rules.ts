@@ -6,6 +6,8 @@ import {FieldErrors} from './errors';
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 30;
 export const PASSWORD_MIN = 8;
+// Límite de la columna.
+const EMAIL_MAX = 255;
 
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,43 +30,59 @@ export const trimmed = (value: unknown): string =>
 // El email se guarda en minúsculas para que 'Ana@Mail.com' y 'ana@mail.com' sean la misma cuenta.
 export const normalizeEmail = (email: unknown): string => trimmed(email).toLowerCase();
 
+// Una función por campo, para usar las mismas reglas en el registro y en las cuentas que
+// carga o edita el staff. Devuelven el mensaje de error, o undefined si está bien.
+
+export const usernameError = (value: unknown): string | undefined => {
+  const username = trimmed(value);
+  if (!username) return 'Ingresá un nombre de usuario.';
+  if (username.length < USERNAME_MIN || username.length > USERNAME_MAX) {
+    return `El usuario debe tener entre ${USERNAME_MIN} y ${USERNAME_MAX} caracteres.`;
+  }
+  return USERNAME_PATTERN.test(username) ? undefined : 'Usá sólo letras, números, punto, guion o guion bajo.';
+};
+
+export const emailError = (value: unknown): string | undefined => {
+  const email = normalizeEmail(value);
+  if (!email) return 'Ingresá tu email.';
+  return EMAIL_PATTERN.test(email) && email.length <= EMAIL_MAX ? undefined : 'El email no tiene un formato válido.';
+};
+
+export const passwordError = (value: unknown): string | undefined => {
+  const password = typeof value === 'string' ? value : '';
+  if (!password) return 'Ingresá una contraseña.';
+  if (password.length < PASSWORD_MIN) return `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres.`;
+  return /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? undefined : 'La contraseña debe combinar letras y números.';
+};
+
+export const phoneError = (value: unknown): string | undefined => {
+  const phone = trimmed(value);
+  return !phone || PHONE_PATTERN.test(phone) ? undefined : 'El teléfono sólo puede tener números, espacios, +, - y paréntesis.';
+};
+
+export const documentError = (value: unknown): string | undefined => {
+  const documentNumber = trimmed(value);
+  if (!documentNumber) return 'Ingresá tu documento.';
+  return DOCUMENT_PATTERN.test(documentNumber)
+    ? undefined
+    : 'El documento debe tener entre 6 y 15 letras o números, sin puntos ni espacios.';
+};
+
+// El teléfono es opcional: vacío se guarda como null.
+export const normalizePhone = (value: unknown): string | null => trimmed(value) || null;
+
 export function validateRegistration(input: RegistrationFields): FieldErrors {
-  const errors: FieldErrors = {};
-  const username = trimmed(input.username);
-  const email = normalizeEmail(input.email);
-  const password = typeof input.password === 'string' ? input.password : '';
-  const phone = trimmed(input.phone);
-  const documentNumber = trimmed(input.documentNumber);
   const cityId = Number(input.cityId);
-
-  if (!username) errors.username = 'Ingresá un nombre de usuario.';
-  else if (username.length < USERNAME_MIN || username.length > USERNAME_MAX) {
-    errors.username = `El usuario debe tener entre ${USERNAME_MIN} y ${USERNAME_MAX} caracteres.`;
-  } else if (!USERNAME_PATTERN.test(username)) {
-    errors.username = 'Usá sólo letras, números, punto, guion o guion bajo.';
-  }
-
-  if (!email) errors.email = 'Ingresá tu email.';
-  else if (!EMAIL_PATTERN.test(email)) errors.email = 'El email no tiene un formato válido.';
-
-  if (!password) errors.password = 'Ingresá una contraseña.';
-  else if (password.length < PASSWORD_MIN) {
-    errors.password = `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres.`;
-  } else if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-    errors.password = 'La contraseña debe combinar letras y números.';
-  }
-
-  if (phone && !PHONE_PATTERN.test(phone)) {
-    errors.phone = 'El teléfono sólo puede tener números, espacios, +, - y paréntesis.';
-  }
-
-  if (!documentNumber) errors.documentNumber = 'Ingresá tu documento.';
-  else if (!DOCUMENT_PATTERN.test(documentNumber)) {
-    errors.documentNumber = 'El documento debe tener entre 6 y 15 letras o números, sin puntos ni espacios.';
-  }
-
-  if (!Number.isInteger(cityId) || cityId <= 0) errors.cityId = 'Elegí tu provincia y ciudad.';
-
+  const checks: Record<keyof RegistrationFields, string | undefined> = {
+    username: usernameError(input.username),
+    email: emailError(input.email),
+    password: passwordError(input.password),
+    phone: phoneError(input.phone),
+    documentNumber: documentError(input.documentNumber),
+    cityId: Number.isInteger(cityId) && cityId > 0 ? undefined : 'Elegí tu provincia y ciudad.'
+  };
+  const errors: FieldErrors = {};
+  for (const [field, error] of Object.entries(checks)) if (error) errors[field] = error;
   return errors;
 }
 

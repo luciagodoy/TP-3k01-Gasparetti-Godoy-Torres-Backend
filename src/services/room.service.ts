@@ -1,10 +1,11 @@
 import {Transaction} from 'sequelize';
 import {ReservationStatus, Room, RoomStatus} from '../entities';
 import {reservationRepository} from '../repositories/reservation.repository';
+import {roomCategoryRepository} from '../repositories/room-category.repository';
 import {roomRepository} from '../repositories/room.repository';
 import {runInTransaction} from '../repositories/transaction';
-import {BadRequestError, ConflictError, NotFoundError} from '../shared/errors';
-import {pickDefined} from '../shared/http';
+import {ConflictError, NotFoundError} from '../shared/errors';
+import {assertExists, integer, oneOf, optional, reference, rejectDuplicate, Rules, validateChanges, validateNew} from '../shared/validation';
 import {BaseService} from './base.service';
 
 export interface RoomInput {
@@ -21,14 +22,18 @@ export interface RoomFilters {
   people?: number;
 }
 
-const EDITABLE_FIELDS = ['number', 'floor', 'status', 'categoryId'] as const;
-
-const assertValidStatus = (status: unknown): void => {
-  const valid: unknown[] = Object.values(RoomStatus);
-  if (!valid.includes(status)) {
-    throw new BadRequestError('Estado de habitación inválido', `El estado debe ser uno de: ${valid.join(', ')}.`);
-  }
+// El piso admite negativos por los subsuelos.
+const RULES: Rules<Required<RoomInput>> = {
+  number: integer('el número de habitación', {min: 1}),
+  floor: integer('el piso', {min: -10, max: 200}),
+  status: oneOf('el estado', RoomStatus),
+  categoryId: reference('una categoría')
 };
+const NEW_RULES: Rules<Required<RoomInput>> = {...RULES, status: optional(RULES.status, RoomStatus.AVAILABLE)};
+const TAKEN = 'Ya existe una habitación con ese número.';
+
+const assertCategoryExists = (id: number) =>
+  assertExists(roomCategoryRepository.findById(id), 'categoryId', 'La categoría elegida no existe.');
 
 const occupiedWithoutStay = () =>
   new ConflictError('La habitación no tiene una estadía en curso', 'Pasa a ocupada al hacer el check-in de una reserva.');
@@ -78,28 +83,26 @@ class RoomService extends BaseService<Room> {
   }
 
   async create(input: RoomInput): Promise<Room> {
-    if (input.status) assertValidStatus(input.status);
-    if (input.status === RoomStatus.OCCUPIED) throw occupiedWithoutStay();
-    return this.rooms.create({
-      number: input.number,
-      floor: input.floor,
-      status: input.status || RoomStatus.AVAILABLE,
-      categoryId: input.categoryId
-    });
+    const data = validateNew(input, NEW_RULES);
+    if (data.status === RoomStatus.OCCUPIED) throw occupiedWithoutStay();
+    await assertCategoryExists(data.categoryId);
+    return rejectDuplicate(this.rooms.create(data), 'number', TAKEN);
   }
 
   async update(id: number, input: Partial<RoomInput>): Promise<Room> {
-    if (input.status !== undefined) assertValidStatus(input.status);
-    return runInTransaction(async (transaction) => {
+    const changes = validateChanges(input, RULES);
+    if (changes.categoryId !== undefined) await assertCategoryExists(changes.categoryId);
+    const write = runInTransaction(async (transaction) => {
       // Bloquea la habitación: un check-in o check-out simultáneo tiene que terminar antes.
       const room = await this.rooms.findByIdForUpdate(id, {transaction});
       if (!room) throw new NotFoundError(this.notFoundMessage);
       // Sólo si cambia: el formulario manda siempre el estado, aunque se edite otro campo.
-      if (input.status !== undefined && input.status !== room.status) {
-        await this.assertStatusMatchesStay(room, input.status, transaction);
+      if (changes.status !== undefined && changes.status !== room.status) {
+        await this.assertStatusMatchesStay(room, changes.status, transaction);
       }
-      return this.rooms.update(room, pickDefined(input, EDITABLE_FIELDS), {transaction});
+      return this.rooms.update(room, changes, {transaction});
     });
+    return rejectDuplicate(write, 'number', TAKEN);
   }
 
   // "Ocupada" la ponen y la sacan el check-in y el check-out. A mano sólo se acepta lo que

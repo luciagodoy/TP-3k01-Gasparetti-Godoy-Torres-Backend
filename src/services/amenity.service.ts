@@ -1,12 +1,19 @@
 import {Amenity} from '../entities';
 import {amenityRepository} from '../repositories/amenity.repository';
-import {pickDefined} from '../shared/http';
+import {optional, rejectDuplicate, Rules, text, validateChanges, validateNew} from '../shared/validation';
 import {BaseService} from './base.service';
 
 export interface AmenityInput {
   name: string;
   description?: string | null;
 }
+
+// La descripción es una columna TEXT: el límite es sólo para que el texto sea razonable.
+const RULES: Rules<Required<AmenityInput>> = {
+  name: text('el nombre del servicio'),
+  description: optional(text('la descripción', 2000), null)
+};
+const TAKEN = 'Ya existe un servicio con ese nombre.';
 
 class AmenityService extends BaseService<Amenity> {
   protected readonly notFoundMessage = 'Servicio no encontrado';
@@ -16,13 +23,13 @@ class AmenityService extends BaseService<Amenity> {
     return this.repository.findAll();
   }
 
-  create(input: AmenityInput): Promise<Amenity> {
-    return this.repository.create({name: input.name, description: input.description ?? null});
+  async create(input: AmenityInput): Promise<Amenity> {
+    return rejectDuplicate(this.repository.create(validateNew(input, RULES)), 'name', TAKEN);
   }
 
   async update(id: number, input: Partial<AmenityInput>): Promise<Amenity> {
     const amenity = await this.getById(id);
-    return this.repository.update(amenity, pickDefined(input, ['name', 'description']));
+    return rejectDuplicate(this.repository.update(amenity, validateChanges(input, RULES)), 'name', TAKEN);
   }
 }
 

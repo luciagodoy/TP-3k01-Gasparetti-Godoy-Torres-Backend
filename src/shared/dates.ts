@@ -6,6 +6,13 @@ export const HOTEL_TIME_ZONE = 'America/Argentina/Buenos_Aires';
 
 const toUtcMidnight = (date: string): number => new Date(`${date}T00:00:00Z`).getTime();
 
+// Una fecha real escrita como YYYY-MM-DD: '2026-02-30' no lo es.
+export const isDate = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = toUtcMidnight(value);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+};
+
 export const calculateNights = (startDate: string, endDate: string): number =>
   Math.round((toUtcMidnight(endDate) - toUtcMidnight(startDate)) / MS_PER_DAY);
 
@@ -29,6 +36,9 @@ export const displayDate = (date: string): string => date.split('-').reverse().j
 
 // Valida una estadía y devuelve su cantidad de noches.
 export const assertValidRange = (startDate: string, endDate: string): number => {
+  if (!isDate(startDate) || !isDate(endDate)) {
+    throw new BadRequestError('El rango de fechas es inválido', 'Las fechas deben ser válidas, con formato AAAA-MM-DD.');
+  }
   const nights = calculateNights(startDate, endDate);
   if (!(nights > 0)) {
     throw new BadRequestError('El rango de fechas es inválido', 'La fecha de fin debe ser posterior a la fecha de inicio.');

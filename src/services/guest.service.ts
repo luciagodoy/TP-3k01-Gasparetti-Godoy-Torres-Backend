@@ -5,9 +5,9 @@ import {reservationRepository} from '../repositories/reservation.repository';
 import {runInTransaction} from '../repositories/transaction';
 import {userRepository} from '../repositories/user.repository';
 import {cityRepository} from '../repositories/city.repository';
-import {normalizeEmail, trimmed, validateRegistration} from '../shared/account-rules';
+import {documentError, normalizeEmail, normalizePhone, phoneError, trimmed, validateRegistration} from '../shared/account-rules';
 import {BadRequestError, ConflictError, FieldErrors, InvalidFieldsError, NotFoundError} from '../shared/errors';
-import {pickDefined} from '../shared/http';
+import {assertExists, checked, optional, reference, rejectDuplicate, Rules, text, validateChanges} from '../shared/validation';
 import {BaseService} from './base.service';
 import {assertNotLastAdmin} from './last-admin';
 
@@ -28,7 +28,12 @@ export interface GuestUpdate {
   country?: string;
 }
 
-const EDITABLE_FIELDS = ['phone', 'documentNumber', 'cityId', 'country'] as const;
+const RULES: Rules<Required<GuestUpdate>> = {
+  phone: checked(phoneError, normalizePhone),
+  documentNumber: checked(documentError, trimmed),
+  cityId: reference('una ciudad'),
+  country: optional(text('el país'), 'Argentina')
+};
 const NO_PROFILE_MESSAGE = 'No existe un perfil de huésped asociado a esta cuenta';
 
 class GuestService extends BaseService<Guest> {
@@ -107,7 +112,10 @@ class GuestService extends BaseService<Guest> {
 
   async update(id: number, input: GuestUpdate): Promise<Guest> {
     const guest = await this.getById(id);
-    return this.guests.update(guest, pickDefined(input, EDITABLE_FIELDS));
+    const {phone, documentNumber, cityId, country} = guest;
+    const changes = validateChanges(input, RULES, {phone, documentNumber, cityId, country});
+    if (changes.cityId !== undefined) await assertExists(cityRepository.findById(changes.cityId), 'cityId', 'La ciudad elegida no existe.');
+    return rejectDuplicate(this.guests.update(guest, changes), 'documentNumber', 'Ya hay un huésped registrado con ese documento.');
   }
 
   // Borra la cuenta completa; el perfil de huésped se va con ella (ON DELETE CASCADE).

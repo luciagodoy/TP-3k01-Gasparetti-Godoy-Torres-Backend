@@ -24,11 +24,16 @@ describe('The last admin account', () => {
     return Guest.create({phone: null, documentNumber: '30111222', cityId: city.id, country: 'Argentina', userId});
   };
 
-  it.each([Role.EMPLOYEE, Role.GUEST, null])('cannot be given the role %s', async (role) => {
+  it.each([Role.EMPLOYEE, Role.GUEST])('cannot be given the role %s', async (role) => {
     const res = await put(admin.id, {role});
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('Es el único administrador');
+    expect((await admin.reload()).role).toBe(Role.ADMIN);
+  });
+
+  it('cannot be left without a role', async () => {
+    expect((await put(admin.id, {role: null})).status).toBe(400);
     expect((await admin.reload()).role).toBe(Role.ADMIN);
   });
 

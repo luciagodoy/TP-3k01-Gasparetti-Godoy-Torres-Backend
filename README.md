@@ -139,6 +139,31 @@ de una estadía, `/api/pricing/quote`) son públicos.
 Sin token, o con un token inválido, la API responde `401`. Con un token válido cuyo rol no
 alcanza para esa ruta, responde `403`: la sesión sigue siendo válida, sólo no tiene permiso.
 
+## Validación y errores
+
+Toda escritura valida los datos antes de tocar la base, y responde con todos los campos inválidos
+juntos (las reglas están en `src/shared/validation.ts` y en cada servicio):
+
+```json
+{
+  "error": "Datos inválidos",
+  "message": "La capacidad debe ser un número entero entre 1 y 50.",
+  "fields": {"capacity": "La capacidad debe ser un número entero entre 1 y 50."}
+}
+```
+
+| Estado | Cuándo |
+|---|---|
+| `400` | Un dato falta, tiene mal formato o hace referencia a un registro que no existe |
+| `409` | El pedido es válido pero choca con el estado actual: un nombre repetido, una habitación ocupada, un registro del que dependen otros |
+
+`fields` viene cuando el error es de campos puntuales. En un `PUT` sólo se validan los campos
+enviados. Las cuentas que carga el staff (`/api/users`) siguen las mismas reglas de usuario, email y
+contraseña que el registro; las anteriores a esas reglas se pueden editar sin corregir lo que no se toca.
+
+Los precios de un mismo servicio se pueden superponer: vale el que empezó último. Lo que no se acepta
+es que dos empiecen el mismo día.
+
 ## Límite de peticiones
 
 - Toda la API (`/api`): 600 peticiones por IP cada 15 minutos, ajustable con `RATE_LIMIT_MAX`.

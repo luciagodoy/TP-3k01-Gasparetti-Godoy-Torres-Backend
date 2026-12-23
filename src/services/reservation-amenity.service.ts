@@ -6,6 +6,7 @@ import {reservationRepository} from '../repositories/reservation.repository';
 import {runInTransaction} from '../repositories/transaction';
 import {calculateNights} from '../shared/dates';
 import {BadRequestError, NotFoundError} from '../shared/errors';
+import {amount, integer, reference, Rules, validateChanges, validateNew} from '../shared/validation';
 import {amenityPriceService} from './amenity-price.service';
 import {guestService} from './guest.service';
 
@@ -26,6 +27,14 @@ export interface ConsumptionUpdate {
   quantity?: number;
   unitPrice?: number;
 }
+
+const GUEST_RULES: Rules<GuestConsumptionInput> = {
+  reservationId: reference('una reserva'),
+  quotaId: reference('un cupo'),
+  quantity: integer('la cantidad', {min: 1})
+};
+const STAFF_RULES: Rules<StaffConsumptionInput> = {...GUEST_RULES, unitPrice: amount('el precio unitario')};
+const UPDATE_RULES: Rules<Required<ConsumptionUpdate>> = {quantity: STAFF_RULES.quantity, unitPrice: STAFF_RULES.unitPrice};
 
 const NOT_FOUND = 'Consumo de servicio no encontrado';
 const QUOTA_NOT_FOUND = 'Cupo no encontrado';
@@ -67,7 +76,8 @@ class ReservationAmenityService {
   }
 
   // Alta por el staff: el precio unitario viene en el request (p. ej. un precio negociado).
-  createAsStaff(input: StaffConsumptionInput): Promise<ReservationAmenity> {
+  async createAsStaff(body: StaffConsumptionInput): Promise<ReservationAmenity> {
+    const input = validateNew(body, STAFF_RULES);
     return runInTransaction(async (transaction) => {
       const reservation = await this.reservations.findById(input.reservationId, {transaction});
       if (!reservation) throw new NotFoundError(RESERVATION_NOT_FOUND);
@@ -75,7 +85,8 @@ class ReservationAmenityService {
     });
   }
 
-  createForGuest(userId: number, input: GuestConsumptionInput): Promise<ReservationAmenity> {
+  async createForGuest(userId: number, body: GuestConsumptionInput): Promise<ReservationAmenity> {
+    const input = validateNew(body, GUEST_RULES);
     return runInTransaction(async (transaction) => {
       const guestId = await guestService.requireGuestIdOfUser(userId, transaction);
 
@@ -92,7 +103,8 @@ class ReservationAmenityService {
     });
   }
 
-  update(id: number, input: ConsumptionUpdate): Promise<ReservationAmenity> {
+  async update(id: number, body: ConsumptionUpdate): Promise<ReservationAmenity> {
+    const input = validateChanges(body, UPDATE_RULES);
     return runInTransaction(async (transaction) => {
       const consumption = await this.consumptions.findById(id, {transaction});
       if (!consumption) throw new NotFoundError(NOT_FOUND);
