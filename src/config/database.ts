@@ -36,6 +36,8 @@ const sslOptions = {
 // se le crea un admin con la contraseña por defecto.
 export const isLocalDatabase = (): boolean => ['localhost', '127.0.0.1', '::1'].includes(process.env.DB_HOST || 'localhost');
 
+export const databaseName = process.env.DB_NAME || 'DSW-hoteleria';
+
 export const connectTo = (database: string): Sequelize =>
   new Sequelize(database, process.env.DB_USER || 'root', process.env.DB_PASSWORD || '', {
     host: process.env.DB_HOST || 'localhost',
@@ -52,7 +54,7 @@ export const connectTo = (database: string): Sequelize =>
 // `npm run test:db` corre los tests contra un servidor real. Borran todo lo que encuentran, así que
 // usan bases aparte, una por proceso de vitest, que no se pueden confundir con la de la app.
 const createConnection = (): Sequelize => {
-  if (process.env.NODE_ENV !== 'test') return connectTo(process.env.DB_NAME || 'DSW-hoteleria');
+  if (process.env.NODE_ENV !== 'test') return connectTo(databaseName);
   if (process.env.TEST_ON_SERVER === 'true') return connectTo(`hotel_test_${process.env.VITEST_POOL_ID || 1}`);
   return new Sequelize({dialect: 'sqlite', storage: ':memory:', logging: false});
 };

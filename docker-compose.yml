@@ -16,8 +16,8 @@ services:
     env_file: .env
     environment:
       PORT: "3000"
-    # El CA de Aiven se monta de sólo lectura en vez de copiarse a la imagen.
-    # Coincide con DB_CA_PATH=./certs/aiven-ca.pem del .env (WORKDIR es /app).
+    # Los certificados, si el proveedor usa una autoridad propia, se montan de sólo lectura en vez
+    # de copiarse a la imagen. DB_CA_PATH=./certs/... del .env (WORKDIR es /app).
     volumes:
       - ./certs:/app/certs:ro
 
