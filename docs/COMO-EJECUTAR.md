@@ -21,8 +21,8 @@ cp .env.example .env
 ```
 
 Editá `.env` con los datos de tu base MySQL (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, etc.)
-y un `JWT_SECRET` propio. Si te conectás a un proveedor administrado con TLS (por ejemplo Aiven),
-poné `DB_SSL=true` y `DB_CA_PATH` apuntando al certificado.
+y un `JWT_SECRET` propio. Para usar TiDB Cloud, seguí los pasos de "Base de datos en TiDB Cloud" del
+[README](../README.md).
 
 ### Frontend
 
@@ -52,7 +52,7 @@ cd TP-3k01-Gasparetti-Godoy-Torres-Frontend
 npm run dev
 ```
 
-- Backend: http://localhost:3000 (sincroniza el esquema de la DB automáticamente al arrancar)
+- Backend: http://localhost:3000 (con una base local, sincroniza el esquema automáticamente al arrancar)
 - Frontend: http://localhost:5173
 
 El backend crea una cuenta admin la primera vez que arranca (si no existe ninguna), con las
@@ -115,4 +115,4 @@ npm run lint
 - **Puerto 3000 u 5173 ocupado**: cambiá `PORT` en el `.env` del backend, o corré Vite con
   `npm run dev -- --port <otro>` en el frontend (y actualizá `VITE_API_URL`/`FRONTEND_URL` acorde).
 - **Error de conexión a MySQL**: revisá `DB_HOST`/`DB_USER`/`DB_PASSWORD`/`DB_NAME` en `.env`, y si
-  el proveedor exige TLS, `DB_SSL=true` + `DB_CA_PATH`.
+  el proveedor exige TLS, `DB_SSL=true`.

@@ -7,7 +7,7 @@ y Sequelize sobre MySQL.
 ## Requisitos
 
 - Node.js 20, 22 o 24 (las versiones que prueba la CI)
-- Una base de datos MySQL accesible (local o un servicio administrado como Aiven)
+- Una base de datos MySQL accesible 8 accesible (local, o un servicio compatible como TiDB Cloud)
 
 ## Instalación
 
@@ -26,10 +26,10 @@ cp .env.example .env
 `.env.example` documenta cada variable. Las principales:
 
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`: datos de la base de datos.
-- Conectado a un proveedor administrado que exige TLS (Aiven), necesita `DB_SSL=true` y el
-  certificado CA que da Aiven: `DB_CA_PATH` con la ruta al archivo (cómodo en local) o
-  `DB_CA_CERT` con el contenido PEM pegado (para contenedores y plataformas de deploy, donde
-  `certs/` no existe porque está en `.gitignore`).
+- Un proveedor administrado exige TLS: `DB_SSL=true`. Con TiDB Cloud alcanza con eso. Si el
+  proveedor firma con una autoridad propia, hace falta su certificado: `DB_CA_PATH` con la ruta al
+  archivo (cómodo en local) o `DB_CA_CERT` con el contenido PEM pegado (para contenedores y
+  plataformas de deploy, donde `certs/` no existe porque está en `.gitignore`).
 - `JWT_SECRET` es la clave usada para firmar los tokens de sesión.
 - `CRON_SECRET` protege el cron diario de reservas vencidas (`GET /api/cron/expire-reservations`). Vercel lo envía como `Authorization: Bearer <CRON_SECRET>`; sin esta variable el endpoint responde siempre `401`.
 - `ADMIN_USERNAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` son las credenciales de la cuenta
@@ -40,6 +40,23 @@ cp .env.example .env
 - `FRONTEND_URL`: origen del frontend que CORS deja pasar.
 - `TRUST_PROXY` y `RATE_LIMIT_MAX`: ver [Límite de peticiones](#límite-de-peticiones).
 
+### Base de datos en TiDB Cloud
+
+Es compatible con MySQL y tiene un plan gratuito (Starter). Para prepararla desde cero:
+
+1. Crear una instancia Starter en [tidbcloud.com](https://tidbcloud.com), en la región N. Virginia
+   (us-east-1), que es donde corren por defecto las funciones de Vercel.
+2. Con el botón **Connect**, generar la contraseña y copiar los datos al `.env`: `DB_HOST`,
+   `DB_PORT=4000`, `DB_USER` (con su prefijo), `DB_PASSWORD` y `DB_SSL=true`. Elegir también
+   `DB_NAME` y una `ADMIN_PASSWORD`, que es obligatoria porque la base no es local.
+3. Probar que todo funcione ahí con `npm run test:db`.
+4. Crear la base, las tablas y el admin con `npm run db:setup`, y cargar los datos de ejemplo.
+5. Copiar las mismas variables `DB_*` en Vercel y volver a desplegar.
+
+TiDB no es MySQL: lee los datos como estaban al *empezar* la transacción. Por eso
+`runInTransaction` usa `READ COMMITTED`, y así un control hecho después de esperar un bloqueo ve lo
+que guardó el otro pedido.
+
 ## Ejecutar en desarrollo
 
 ```bash
@@ -47,22 +64,21 @@ npm run dev
 ```
 
 El servidor queda escuchando en `http://localhost:3000` (o el puerto en `PORT`).
-Fuera de producción, al arrancar sincroniza el esquema de la base de datos automáticamente (no
-hay migraciones: se usa `sequelize.sync({ alter: true })`). Con `NODE_ENV=production` no lo
+Con una base local, al arrancar sincroniza el esquema automáticamente (no hay migraciones: se usa
+`sequelize.sync({ alter: true })`). Con `NODE_ENV=production`, o si la base no es local, no lo
 hace, porque sería modificar el esquema de la base real sin revisión: hay que pedirlo
 explícitamente con `DB_SYNC=alter`, sólo en el primer deploy para crear las tablas, y sacarlo
 después.
 
 `DB_SYNC` sólo tiene efecto cuando el servidor arranca con `npm start` (Docker, una VM). En
 **Vercel** el punto de entrada es `src/app.ts` y `index.ts` no corre, así que ni el esquema ni
-la cuenta admin inicial se crean solos: las tablas nuevas se crean con su script. Antes de
-desplegar las tarifas dinámicas hay que correr una vez
-[`docs/database/reglas-tarifa.sql`](docs/database/reglas-tarifa.sql) contra la base; sin esa
-tabla fallan la cotización y las reservas de los huéspedes.
+la cuenta admin inicial se crean solos: hay que correr `npm run db:setup` una vez contra la base.
+Crea lo que falte sin tocar lo que ya existe, así que también sirve para agregar una tabla nueva. Un
+cambio en una tabla existente necesita su propio script, como los de `docs/database`.
 
 ### Datos de ejemplo
 
-Con las tablas ya creadas (después de levantar el servidor al menos una vez):
+Con las tablas ya creadas (`npm run db:setup`, o después de levantar el servidor con una base local):
 
 ```bash
 npm run seed:locations   # provincias y ciudades de Argentina, desde la API pública Georef
@@ -87,8 +103,8 @@ docker compose down             # bajar
 ```
 
 Corre localmente la misma imagen que se despliega. Los secretos se leen del `.env` en tiempo
-de ejecución (nunca quedan dentro de la imagen) y el certificado de Aiven se monta de sólo
-lectura desde `./certs`. El contenedor corre endurecido: filesystem de sólo lectura, sin
+de ejecución (nunca quedan dentro de la imagen) y los certificados, si hacen falta, se montan de
+sólo lectura desde `./certs`. El contenedor corre endurecido: filesystem de sólo lectura, sin
 capabilities de Linux y con límites de memoria y procesos.
 
 ## Health checks
@@ -105,10 +121,14 @@ Están fuera del prefijo `/api` y del límite de peticiones.
 ```bash
 npm test             # corre toda la suite una vez
 npm run test:watch
+npm run test:db      # integración y concurrencia contra el servidor del .env
 ```
 
-Los tests corren contra una base de datos SQLite en memoria (no contra la base de datos real
+Los de `npm test` corren contra una base de datos SQLite en memoria (no contra la base de datos real
 configurada en `.env`), así que no requieren red ni credenciales para ejecutarse.
+
+`npm run test:db` usa el servidor MySQL o TiDB del `.env`, pero en bases propias que crea y vacía
+(`hotel_test_1` a `hotel_test_4`), nunca en `DB_NAME`. Ahí se prueban los pedidos simultáneos.
 
 ## Cuenta admin inicial
 

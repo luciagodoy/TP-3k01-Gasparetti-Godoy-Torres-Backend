@@ -10,7 +10,7 @@ export default defineConfig({
     hookTimeout: 20000,
     // Sin esto, después de `npm run build` vitest levanta también los tests ya
     // compilados en dist/ (CommonJS) y fallan al importar vitest.
-    exclude: ['**/node_modules/**', '**/dist/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'src/test/server/**'],
     setupFiles: ['./src/test/setup.ts']
   }
 });

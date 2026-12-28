@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import app from './app';
-import {sequelize} from './config/database';
+import {isLocalDatabase, sequelize} from './config/database';
 import {getJwtSecret} from './config/jwt';
 import {seedAdmin} from './config/seed-admin';
 
@@ -19,13 +19,15 @@ async function startServer(): Promise<void> {
     // sync({ alter: true }) compara las entidades con las tablas y ejecuta
     // ALTER TABLE sobre la marcha. Cómodo en desarrollo; contra la base de
     // producción es un cambio de esquema sin revisar y sin vuelta atrás. En
-    // producción sólo corre cuando se pide explícitamente con DB_SYNC=alter.
-    const syncSchema = process.env.NODE_ENV !== 'production' || process.env.DB_SYNC === 'alter';
+    // producción, o contra una base que no es local, sólo corre cuando se pide explícitamente
+    // con DB_SYNC=alter.
+    const isDevelopment = process.env.NODE_ENV !== 'production' && isLocalDatabase();
+    const syncSchema = isDevelopment || process.env.DB_SYNC === 'alter';
     if (syncSchema) {
       await sequelize.sync({alter: true});
       console.log('Schema synchronized.');
     } else {
-      console.log('Schema sync skipped (production without DB_SYNC=alter).');
+      console.log('Schema sync skipped (production or remote database, without DB_SYNC=alter).');
     }
 
     await seedAdmin();
